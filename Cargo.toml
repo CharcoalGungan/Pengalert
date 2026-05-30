@@ -1,0 +1,9 @@
+[package]
+name = "pengalert"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+i2c = []
+
+[dependencies]
