@@ -1,32 +1,51 @@
-use std::{thread::sleep, time::Duration};
+use std::thread::sleep;
 use serde::{Deserialize, Serialize};
-use time::{Time, Weekday::{self, *}};
+use serde_lexpr::parse::Options;
+use time::{Duration, Time, Weekday::{self, *}};
+
+use crate::alert::{alert_off, alert_on};
 
 mod alert;
 
 fn main() {
-	// alert::alert_on();
-	// sleep(Duration::from_millis(1000));
-	// alert::alert_off();
+	let config = fetch_cfg();
 
-	let cfg = Config {
-		alarms: Vec::from([
-			AlarmConfig::new(
-				[Monday, Tuesday, Wednesday, Thursday, Friday],
-				Time::from_hms(12, 0, 0).unwrap(),
-				Duration::from_millis(5000),
-			),
-			AlarmConfig::new(
-				[Sunday, Saturday],
-				Time::from_hms(8, 0, 0).unwrap(),
-				Duration::from_millis(5000),
-			),
-		]),
-	};
+	loop {
+		let (next_alarm, alarm_duration) = alarm_check(&config).unwrap();
 
-	let json = serde_json::to_string_pretty(&cfg).unwrap();
+		sleep(next_alarm.try_into().unwrap());
+		alert_on();
+		sleep(alarm_duration.try_into().unwrap());
+		alert_off();
+	}
+}
 
-	std::fs::write("alarms.json", json).unwrap();
+fn alarm_check(config: &Config) -> Option<(Duration, Duration)> {
+	let now = time::UtcDateTime::now();
+	let mut next_alarm = None;
+
+	for alarm in config.alarms.iter().filter(|alarm| alarm.weekdays.contains(&now.weekday())) {		
+		// checks if the alarm already happened
+		if now.time() < alarm.time {
+			continue;
+		}
+
+		let alarm_delta = now.time().duration_until(alarm.time);
+
+		// checks if next_alarm (current alarm) is sooner then the next_alarm variable
+		if let Some((next_alarm_inner, _)) = next_alarm && alarm_delta >= next_alarm_inner {
+			continue;
+		}
+		next_alarm = Some((alarm_delta, alarm.duration));
+	}
+	return next_alarm;
+}
+
+fn fetch_cfg() -> Config {
+	let sexp = std::fs::read("alarms.sexpr").unwrap();
+	let cfg: Config = serde_lexpr::from_slice_custom(&sexp, Options::elisp()).unwrap();
+	println!("{cfg:#?}");
+	return cfg;
 }
 
 #[derive(Debug, Serialize, Deserialize)]
