@@ -4,7 +4,7 @@ use tracing::{debug, error, info, warn};
 use std::thread::sleep;
 use serde::{Deserialize, Serialize};
 use serde_lexpr::parse::Options;
-use time::{Duration, Time, Weekday::{self, *}};
+use jiff::{SignedDuration, Span, Zoned, civil::{Time, Weekday as JiffWeekday}};
 
 use crate::alert::{alert_off, alert_on};
 
@@ -27,13 +27,13 @@ fn main() {
 	}
 }
 
-fn find_nearest_alarm(config: &Config) -> Option<(Duration, Duration)> {
-	let now = time::OffsetDateTime::now_local().expect("failed to get local timezone");
+fn find_nearest_alarm(config: &Config) -> Option<(SignedDuration, SignedDuration)> {
+	let now = Zoned::now();
 	let mut next_alarm = None;
 
 	info!("current time: {now}");
 
-	for alarm in config.alarms.iter().filter(|alarm| alarm.weekdays.contains(&now.weekday())) {		
+	for alarm in config.alarms.iter().filter(|alarm| alarm.weekdays.contains(&now.weekday().into())) {		
 		let alarm_delta = now.time().duration_until(alarm.time);
 
 		// checks if the alarm already happened
@@ -69,11 +69,50 @@ struct Config {
 struct AlarmConfig {
 	weekdays: Vec<Weekday>,
 	time: Time,
-	duration: Duration,
+	duration: SignedDuration,
 }
 
 impl AlarmConfig {
-	fn new(weekdays: impl Into<Vec<Weekday>>, time: Time, duration: Duration) -> Self {
+	fn new(weekdays: impl Into<Vec<Weekday>>, time: Time, duration: SignedDuration) -> Self {
 		Self { weekdays: weekdays.into(), time, duration }
+	}
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+enum Weekday {
+	Monday,
+	Tuesday,
+	Wednesday,
+	Thursday,
+	Friday,
+	Saturday,
+	Sunday
+}
+
+impl From<Weekday> for JiffWeekday {
+	fn from(value: Weekday) -> Self {
+		match value {
+			Weekday::Monday => JiffWeekday::Monday,
+			Weekday::Tuesday => JiffWeekday::Tuesday,
+			Weekday::Wednesday => JiffWeekday::Wednesday,
+			Weekday::Thursday => JiffWeekday::Thursday,
+			Weekday::Friday => JiffWeekday::Friday,
+			Weekday::Saturday => JiffWeekday::Saturday,
+			Weekday::Sunday => JiffWeekday::Sunday,
+		}
+	}
+}
+
+impl From<JiffWeekday> for Weekday {
+	fn from(value: JiffWeekday) -> Self {
+		match value {
+			JiffWeekday::Monday => Weekday::Monday,
+			JiffWeekday::Tuesday => Weekday::Tuesday,
+			JiffWeekday::Wednesday => Weekday::Wednesday,
+			JiffWeekday::Thursday => Weekday::Thursday,
+			JiffWeekday::Friday => Weekday::Friday,
+			JiffWeekday::Saturday => Weekday::Saturday,
+			JiffWeekday::Sunday => Weekday::Sunday,
+		}
 	}
 }
