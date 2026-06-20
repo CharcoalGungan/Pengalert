@@ -13,9 +13,9 @@ mod alert;
 fn main() {
 	tracing_subscriber::fmt::init();
 
-	let config = fetch_cfg();
-
 	loop {
+		let config = fetch_cfg();
+
 		let Some((next_alarm, alarm_duration)) = find_nearest_alarm(&config) else {
 			let now = Zoned::now();
 			let tomorrow = now.tomorrow().unwrap();
