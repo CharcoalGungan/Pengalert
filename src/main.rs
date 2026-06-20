@@ -1,3 +1,6 @@
+#![warn(clippy::pedantic)]
+
+use tracing::{debug, error, info, warn};
 use std::thread::sleep;
 use serde::{Deserialize, Serialize};
 use serde_lexpr::parse::Options;
@@ -8,10 +11,14 @@ use crate::alert::{alert_off, alert_on};
 mod alert;
 
 fn main() {
+	tracing_subscriber::fmt::init();
+
 	let config = fetch_cfg();
 
 	loop {
-		let (next_alarm, alarm_duration) = alarm_check(&config).unwrap();
+		let (next_alarm, alarm_duration) = find_nearest_alarm(&config).unwrap();
+		
+		info!("valid alarm found: {next_alarm:?}");
 
 		sleep(next_alarm.try_into().unwrap());
 		alert_on();
@@ -20,32 +27,37 @@ fn main() {
 	}
 }
 
-fn alarm_check(config: &Config) -> Option<(Duration, Duration)> {
-	let now = time::UtcDateTime::now();
+fn find_nearest_alarm(config: &Config) -> Option<(Duration, Duration)> {
+	let now = time::OffsetDateTime::now_local().expect("failed to get local timezone");
 	let mut next_alarm = None;
 
+	info!("current time: {now}");
+
 	for alarm in config.alarms.iter().filter(|alarm| alarm.weekdays.contains(&now.weekday())) {		
+		let alarm_delta = now.time().duration_until(alarm.time);
+
 		// checks if the alarm already happened
-		if now.time() < alarm.time {
+		if alarm_delta.is_negative() {
+			info!("alarm has already happened!");
 			continue;
 		}
-
-		let alarm_delta = now.time().duration_until(alarm.time);
 
 		// checks if next_alarm (current alarm) is sooner then the next_alarm variable
 		if let Some((next_alarm_inner, _)) = next_alarm && alarm_delta >= next_alarm_inner {
+			info!("time till next alarm is not sooner");
 			continue;
 		}
+		info!("found sooner alarm! {alarm:?}");
 		next_alarm = Some((alarm_delta, alarm.duration));
 	}
-	return next_alarm;
+	next_alarm
 }
 
 fn fetch_cfg() -> Config {
 	let sexp = std::fs::read("alarms.sexpr").unwrap();
 	let cfg: Config = serde_lexpr::from_slice_custom(&sexp, Options::elisp()).unwrap();
 	println!("{cfg:#?}");
-	return cfg;
+	cfg
 }
 
 #[derive(Debug, Serialize, Deserialize)]
