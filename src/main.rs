@@ -1,10 +1,10 @@
-// #![warn(clippy::pedantic)]
+#![warn(clippy::pedantic)]
 
 use tracing::{debug, error, info, warn};
 use std::thread::sleep;
 use serde::{Deserialize, Serialize};
 use serde_lexpr::parse::Options;
-use jiff::{SignedDuration, Span, ToSpan, Zoned, civil::{DateTime, Time, Weekday as JiffWeekday}, tz::Dst::No};
+use jiff::{SignedDuration, Zoned, civil::{Time, Weekday as JiffWeekday}};
 
 use crate::alert::{alert_off, alert_on};
 
@@ -16,17 +16,14 @@ fn main() {
 	let config = fetch_cfg();
 
 	loop {
-		let (next_alarm, alarm_duration) = match find_nearest_alarm(&config) {
-			Some(r) => r,
-			None => {
-				let now = Zoned::now();
-				let tomorrow = now.tomorrow().unwrap();
-				let tomorrow_morning = tomorrow.with().time(Time::MIN).build().unwrap();
-				let till_tomorrow = now.duration_until(&tomorrow_morning).unsigned_abs();
-				info!("no alarms left, sleeping till tomorrow: {till_tomorrow:#?}");
-				sleep(till_tomorrow);
-				continue;
-			},
+		let Some((next_alarm, alarm_duration)) = find_nearest_alarm(&config) else {
+			let now = Zoned::now();
+			let tomorrow = now.tomorrow().unwrap();
+			let tomorrow_morning = tomorrow.with().time(Time::MIN).build().unwrap();
+			let till_tomorrow = now.duration_until(&tomorrow_morning).unsigned_abs();
+			info!("no alarms left, sleeping till tomorrow: {till_tomorrow:#?}");
+			sleep(till_tomorrow);
+			continue;
 		};
 		
 		info!("valid alarm found: {next_alarm:?}");
